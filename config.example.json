@@ -1,51 +1,11 @@
 {
-  "bucket": "hf://buckets/krampstudio/agent-traces",
+  "bucket": "hf://buckets/kramp/agent-traces-2027",
   "private": true,
   "hfBin": "hf",
+  "convertToSts": true,
+  "keepRawTranscript": false,
   "includeFullTranscript": true,
   "includeTranscriptChunks": false,
   "deleteRemote": false,
-  "maxTitleLength": 50,
-  "screenshotExtensions": [
-    ".png",
-    ".jpg",
-    ".jpeg",
-    ".webp",
-    ".gif",
-    ".svg",
-    ".mp4",
-    ".webm"
-  ],
-  "artifactExtensions": [
-    ".md",
-    ".markdown",
-    ".txt",
-    ".pdf",
-    ".html",
-    ".htm",
-    ".json",
-    ".csv",
-    ".tsv",
-    ".yaml",
-    ".yml",
-    ".xml",
-    ".mmd",
-    ".mermaid",
-    ".diff",
-    ".patch"
-  ],
-  "excludeDirNames": [
-    "scratch",
-    ".system_generated",
-    "uploads",
-    "node_modules",
-    ".git",
-    "__pycache__"
-  ],
-  "excludeFilePatterns": [
-    ".DS_Store",
-    "*.tmp",
-    "*.lock",
-    ".hf_*"
-  ]
+  "maxTitleLength": 50
 }

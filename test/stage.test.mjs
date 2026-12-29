@@ -23,9 +23,19 @@ test("stageSession separates traces/, artifacts/, screenshots/, and excludes scr
 
     const transcript = path.join(logsDir, "transcript.jsonl");
     const transcriptFull = path.join(logsDir, "transcript_full.jsonl");
-    fs.writeFileSync(transcript, '{"type":"USER_INPUT"}\n');
-    fs.writeFileSync(transcriptFull, '{"type":"USER_INPUT","full":true}\n');
+    fs.writeFileSync(
+      transcript,
+      '{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"Hi"}\n'
+    );
+    fs.writeFileSync(
+      transcriptFull,
+      '{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"Hi full"}\n'
+    );
     fs.writeFileSync(path.join(brainDir, "implementation_plan.md"), "# Plan\n");
+    fs.writeFileSync(
+      path.join(brainDir, "implementation_plan.md.metadata.json"),
+      "{}"
+    );
     fs.writeFileSync(path.join(brainDir, "diagram.png"), "PNGDATA");
     fs.writeFileSync(path.join(browserRefs, "checkout.png"), "PNGDATA2");
     fs.writeFileSync(path.join(browserUploads, "secret_upload.png"), "SKIP");
@@ -59,18 +69,32 @@ test("stageSession separates traces/, artifacts/, screenshots/, and excludes scr
     });
 
     assert.deepEqual(staged.counts, {
-      traces: 2,
+      traces: 1,
       artifacts: 1,
       screenshots: 2,
     });
 
     assert.ok(fs.existsSync(path.join(staged.stagingDir, "session.json")));
+    const stsPath = path.join(staged.stagingDir, "traces", "trace.jsonl");
+    assert.ok(fs.existsSync(stsPath));
+    const stsLines = fs
+      .readFileSync(stsPath, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    assert.equal(stsLines[0].type, "session");
+    assert.equal(stsLines[0].harness, "antigravity");
+    assert.equal(stsLines[1].message.content, "Hi full");
     assert.ok(
-      fs.existsSync(path.join(staged.stagingDir, "traces", "transcript.jsonl"))
+      !fs.existsSync(path.join(staged.stagingDir, "traces", "transcript.jsonl"))
     );
     assert.ok(
-      fs.existsSync(
-        path.join(staged.stagingDir, "traces", "transcript_full.jsonl")
+      !fs.existsSync(
+        path.join(
+          staged.stagingDir,
+          "artifacts",
+          "implementation_plan.md.metadata.json"
+        )
       )
     );
     assert.ok(

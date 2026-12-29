@@ -8,6 +8,8 @@ export const DEFAULT_CONFIG = {
   bucket: "",
   private: true,
   hfBin: "hf",
+  convertToSts: true,
+  keepRawTranscript: false,
   includeFullTranscript: true,
   includeTranscriptChunks: false,
   deleteRemote: false,
@@ -49,7 +51,13 @@ export const DEFAULT_CONFIG = {
     ".git",
     "__pycache__",
   ],
-  excludeFilePatterns: [".DS_Store", "*.tmp", "*.lock", ".hf_*"],
+  excludeFilePatterns: [
+    ".DS_Store",
+    "*.tmp",
+    "*.lock",
+    "*.metadata.json",
+    ".hf_*",
+  ],
 };
 
 /**

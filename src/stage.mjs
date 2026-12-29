@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeAntigravityStsFile } from "./sts.mjs";
 
 function matchesSimpleGlob(filename, pattern) {
   const escaped = pattern
@@ -125,8 +126,45 @@ export function stageSession({ descriptor, sessionInfo, config }) {
     }
   };
 
+  const generatedFiles = new Set();
+
   // 1. Primary & extra trace files -> traces/
-  if (descriptor.transcriptPath && fs.existsSync(descriptor.transcriptPath)) {
+  const shouldConvertAntigravity =
+    descriptor.agent === "antigravity" && config.convertToSts !== false;
+
+  if (shouldConvertAntigravity) {
+    const fullCandidate = config.includeFullTranscript
+      ? (descriptor.extraTraceFiles || []).find(
+          (p) => p && fs.existsSync(p) && path.basename(p) === "transcript_full.jsonl"
+        )
+      : null;
+    const stsSource =
+      fullCandidate ||
+      (descriptor.transcriptPath && fs.existsSync(descriptor.transcriptPath)
+        ? descriptor.transcriptPath
+        : null);
+
+    if (stsSource) {
+      const stsDest = path.join(stagingDir, "traces", "trace.jsonl");
+      fs.mkdirSync(path.dirname(stsDest), { recursive: true });
+      writeAntigravityStsFile({
+        sourcePath: stsSource,
+        destPath: stsDest,
+        sessionInfo,
+        descriptor,
+      });
+      generatedFiles.add(stsDest);
+      counts.traces += 1;
+    }
+  }
+
+  const copyRawTraces = !shouldConvertAntigravity || config.keepRawTranscript;
+
+  if (
+    copyRawTraces &&
+    descriptor.transcriptPath &&
+    fs.existsSync(descriptor.transcriptPath)
+  ) {
     addPlanned(
       "traces",
       path.basename(descriptor.transcriptPath),
@@ -149,7 +187,7 @@ export function stageSession({ descriptor, sessionInfo, config }) {
     }
   }
 
-  if (config.includeFullTranscript) {
+  if (copyRawTraces && config.includeFullTranscript) {
     for (const extra of descriptor.extraTraceFiles || []) {
       if (extra && fs.existsSync(extra)) {
         addPlanned("traces", path.basename(extra), extra);
@@ -239,7 +277,11 @@ export function stageSession({ descriptor, sessionInfo, config }) {
   }
 
   // 7. Remove stale files from local staging mirror
-  const validFiles = new Set([...planned.keys(), metadataPath]);
+  const validFiles = new Set([
+    ...planned.keys(),
+    ...generatedFiles,
+    metadataPath,
+  ]);
   for (const existing of collectAllFiles(stagingDir)) {
     if (!validFiles.has(existing)) {
       fs.rmSync(existing, { force: true });
