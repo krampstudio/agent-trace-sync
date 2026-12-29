@@ -99,9 +99,53 @@ function isGenericNonProjectDir(dirPath) {
 }
 
 /**
+ * Resolve the canonical repository name from a directory containing `.git`.
+ * Handles standard repos (`.git/` directory) and git worktrees (`.git` file
+ * pointing to `<main-repo>/.git/worktrees/<name>`).
+ */
+export function resolveRepoNameFromGitRoot(gitRoot) {
+  const dotGitPath = path.join(gitRoot, ".git");
+  try {
+    const stat = fs.statSync(dotGitPath);
+    if (stat.isFile()) {
+      const content = fs.readFileSync(dotGitPath, "utf8");
+      const match = content.match(/^gitdir:\s*(.+)$/m);
+      if (match) {
+        const gitDir = path.resolve(gitRoot, match[1].trim());
+
+        // 1. Standard git worktree `commondir` file points back to main `.git`
+        const commonDirFile = path.join(gitDir, "commondir");
+        if (fs.existsSync(commonDirFile)) {
+          const commonRel = fs.readFileSync(commonDirFile, "utf8").trim();
+          if (commonRel) {
+            const commonGitDir = path.resolve(gitDir, commonRel);
+            const commonBase = path.basename(commonGitDir);
+            if (commonBase === ".git") {
+              return path.basename(path.dirname(commonGitDir));
+            }
+            return commonBase.replace(/\.git$/i, "");
+          }
+        }
+
+        // 2. Fallback: parse `<main-repo>/.git/worktrees/<worktree>` path
+        const normalized = gitDir.replace(/\\/g, "/");
+        const wtMatch = normalized.match(/^(.*)\/\.git\/worktrees\/[^/]+$/);
+        if (wtMatch && wtMatch[1]) {
+          return path.basename(wtMatch[1]);
+        }
+      }
+    }
+  } catch {
+    // Fall back to basename of gitRoot
+  }
+
+  return path.basename(gitRoot);
+}
+
+/**
  * Resolve top-level `${project}` folder name:
  * 1. Explicit `--project` / payload override
- * 2. Git repository root basename (walking up from workspacePaths / cwd)
+ * 2. Git repository root name (following git worktree `.git` pointers back to main repo)
  * 3. Direct workspace/cwd basename (unless it's a generic non-project directory)
  * 4. Configured `defaultProject` fallback (default: `_general`)
  */
@@ -121,7 +165,7 @@ export function resolveProjectName(descriptor, config) {
     const resolved = path.resolve(rawDir);
     const gitRoot = findGitRoot(resolved);
     if (gitRoot) {
-      const name = slugifyProject(path.basename(gitRoot));
+      const name = slugifyProject(resolveRepoNameFromGitRoot(gitRoot));
       if (name) return name;
     }
   }

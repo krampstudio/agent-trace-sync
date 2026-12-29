@@ -48,6 +48,46 @@ test("resolveProjectName resolves git repo root from nested subdirectories", () 
   }
 });
 
+test("resolveProjectName resolves git worktrees back to the main repository name", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ats-wt-"));
+  try {
+    const mainGitWorktreeDir = path.join(
+      tmp,
+      "dev",
+      "moon-landing",
+      ".git",
+      "worktrees",
+      "suggest_a_better_ui"
+    );
+    const worktreeDir = path.join(
+      tmp,
+      "worktrees",
+      "moon-landing",
+      "suggest_a_better_ui"
+    );
+    const nestedInWorktree = path.join(worktreeDir, "front", "src");
+
+    fs.mkdirSync(mainGitWorktreeDir, { recursive: true });
+    fs.mkdirSync(nestedInWorktree, { recursive: true });
+    fs.writeFileSync(path.join(mainGitWorktreeDir, "commondir"), "../..\n");
+    fs.writeFileSync(
+      path.join(worktreeDir, ".git"),
+      `gitdir: ${mainGitWorktreeDir}\n`
+    );
+
+    const config = loadConfig({ stateDir: path.join(tmp, "state") });
+    assert.equal(
+      resolveProjectName(
+        { cwd: nestedInWorktree, workspacePaths: [worktreeDir] },
+        config
+      ),
+      "moon-landing"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("resolveProjectName falls back to _general when no project or generic cwd", () => {
   const config = loadConfig({ stateDir: os.tmpdir() });
   assert.equal(resolveProjectName({ cwd: "", workspacePaths: [] }, config), "_general");
