@@ -2,14 +2,16 @@ import { spawn } from "node:child_process";
 
 /**
  * Drop-in Pi extension (~/.pi/agent/extensions/hf-trace-sync.js).
- * Triggers agent-trace-sync on message_end and session_shutdown without blocking Pi.
+ * Triggers agent-trace-sync on session_shutdown (excluding reload/fork) and
+ * agent_end without blocking Pi.
  */
 const CLI_PATH =
   process.env.AGENT_TRACE_SYNC_CLI || "/path/to/agent-trace-sync/src/cli.mjs";
 const NODE_BIN = process.env.AGENT_TRACE_SYNC_NODE || process.execPath;
 
-function triggerSync(ctx, eventName) {
-  const sessionFile =
+function triggerSync(sessionFile, ctx, eventName) {
+  const localFile =
+    sessionFile ||
     ctx?.sessionManager?.getSessionFile?.() ||
     ctx?.session?.filePath ||
     ctx?.sessionFile ||
@@ -18,11 +20,11 @@ function triggerSync(ctx, eventName) {
     ctx?.sessionManager?.getSessionId?.() || ctx?.session?.id || "";
   const cwd = ctx?.cwd || process.cwd();
 
-  if (!sessionFile && !sessionId) return;
+  if (!localFile && !sessionId) return;
 
   const payload = {
     sessionId,
-    transcriptPath: sessionFile,
+    transcriptPath: localFile,
     cwd,
     hookEventName: eventName,
   };
@@ -36,8 +38,18 @@ function triggerSync(ctx, eventName) {
 }
 
 export default function hfTraceSyncExtension(pi) {
-  pi.on("message_end", (_event, ctx) => triggerSync(ctx, "message_end"));
-  pi.on("session_shutdown", (_event, ctx) =>
-    triggerSync(ctx, "session_shutdown")
-  );
+  let sessionFile;
+
+  pi.on("session_start", (_event, ctx) => {
+    sessionFile = ctx?.sessionManager?.getSessionFile?.() || undefined;
+  });
+
+  pi.on("agent_end", (_event, ctx) => {
+    triggerSync(sessionFile, ctx, "agent_end");
+  });
+
+  pi.on("session_shutdown", (event, ctx) => {
+    if (event?.reason === "reload" || event?.reason === "fork") return;
+    triggerSync(sessionFile, ctx, "session_shutdown");
+  });
 }

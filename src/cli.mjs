@@ -378,6 +378,17 @@ function main() {
   console.log(JSON.stringify(hookResponse));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename)) {
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename)
+    );
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(__filename);
+  }
+}
+
+if (isMainModule()) {
   main();
 }

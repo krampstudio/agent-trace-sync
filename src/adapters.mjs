@@ -167,9 +167,11 @@ function detectClaudeVariant(transcriptPath, explicitAgent) {
     return explicitAgent;
   }
   const normalized = (transcriptPath || "").replace(/\\/g, "/");
+  const entrypoint = (process.env.CLAUDE_CODE_ENTRYPOINT || "").toLowerCase();
   if (
-    normalized.includes("/Application Support/Claude/local-agent-mode-sessions/") ||
-    normalized.includes("/Roaming/Claude/local-agent-mode-sessions/") ||
+    entrypoint.includes("desktop") ||
+    normalized.includes("/Application Support/Claude/") ||
+    normalized.includes("/Roaming/Claude/") ||
     normalized.includes("/Claude/local-agent-mode-sessions/")
   ) {
     return "claude-desktop";
