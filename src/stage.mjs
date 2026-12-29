@@ -103,7 +103,7 @@ export function stageSession({ descriptor, sessionInfo, config }) {
   const stagingDir = path.join(
     config.stateDir,
     "staging",
-    sessionInfo.folderName
+    ...sessionInfo.folderName.split("/")
   );
   fs.mkdirSync(stagingDir, { recursive: true });
 
@@ -258,6 +258,7 @@ export function stageSession({ descriptor, sessionInfo, config }) {
   const metadataPath = path.join(stagingDir, "session.json");
   const metadata = {
     schemaVersion: 1,
+    project: sessionInfo.project || sessionInfo.folderName.split("/")[0],
     folderName: sessionInfo.folderName,
     agent: descriptor.agent,
     sessionId: descriptor.sessionId,

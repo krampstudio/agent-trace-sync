@@ -7,6 +7,7 @@ import test from "node:test";
 import { loadConfig } from "../src/config.mjs";
 import {
   formatSafeDatetime,
+  resolveProjectName,
   resolveSessionFolder,
   slugify,
 } from "../src/naming.mjs";
@@ -29,9 +30,49 @@ test("formatSafeDatetime formats UTC ISO without colons", () => {
   );
 });
 
-test("resolveSessionFolder builds ${datetime}-${agent}-${session-title} and pins it across turns", () => {
+test("resolveProjectName resolves git repo root from nested subdirectories", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ats-proj-"));
+  try {
+    const repoRoot = path.join(tmp, "moon-landing");
+    const nestedDir = path.join(repoRoot, "server", "views", "components");
+    fs.mkdirSync(path.join(repoRoot, ".git"), { recursive: true });
+    fs.mkdirSync(nestedDir, { recursive: true });
+
+    const config = loadConfig({ stateDir: path.join(tmp, "state") });
+    assert.equal(
+      resolveProjectName({ cwd: nestedDir, workspacePaths: [nestedDir] }, config),
+      "moon-landing"
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("resolveProjectName falls back to _general when no project or generic cwd", () => {
+  const config = loadConfig({ stateDir: os.tmpdir() });
+  assert.equal(resolveProjectName({ cwd: "", workspacePaths: [] }, config), "_general");
+  assert.equal(
+    resolveProjectName({ cwd: os.homedir(), workspacePaths: [os.homedir()] }, config),
+    "_general"
+  );
+  assert.equal(
+    resolveProjectName({ cwd: "/tmp", workspacePaths: [] }, config),
+    "_general"
+  );
+  assert.equal(
+    resolveProjectName({ explicitProject: "Custom Project", cwd: "" }, config),
+    "custom-project"
+  );
+});
+
+test("resolveSessionFolder builds ${project}/${datetime}-${agent}-${session-title} and pins it across turns", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ats-naming-"));
   try {
+    const repoRoot = path.join(tmp, "moon-landing");
+    const subDir = path.join(repoRoot, "front");
+    fs.mkdirSync(path.join(repoRoot, ".git"), { recursive: true });
+    fs.mkdirSync(subDir, { recursive: true });
+
     const transcript = path.join(tmp, "transcript.jsonl");
     fs.writeFileSync(
       transcript,
@@ -58,18 +99,20 @@ test("resolveSessionFolder builds ${datetime}-${agent}-${session-title} and pins
         explicitTitle: "",
         explicitDatetime: "",
         fallbackPrompt: "",
-        cwd: tmp,
+        cwd: subDir,
+        workspacePaths: [subDir],
       },
       config
     );
 
+    assert.equal(first.project, "moon-landing");
     assert.equal(
       first.folderName,
-      "2026-12-29T09-18-01Z-antigravity-store-traces-in-hf-bucket"
+      "moon-landing/2026-12-29T09-18-01Z-antigravity-store-traces-in-hf-bucket"
     );
     assert.equal(first.pinned, false);
 
-    // Second turn with a completely different prompt must reuse the exact same folder
+    // Second turn with a completely different prompt/project must reuse the pinned folder
     const second = resolveSessionFolder(
       {
         agent: "antigravity",
@@ -77,6 +120,7 @@ test("resolveSessionFolder builds ${datetime}-${agent}-${session-title} and pins
         transcriptPath: transcript,
         scanDirs: [],
         artifactDirs: [],
+        explicitProject: "other-project",
         explicitTitle: "different-later-title",
         explicitDatetime: "2027-01-01T00:00:00Z",
         fallbackPrompt: "completely different turn",
@@ -92,7 +136,7 @@ test("resolveSessionFolder builds ${datetime}-${agent}-${session-title} and pins
   }
 });
 
-test("resolveSessionFolder honors .session_title file override on first run", () => {
+test("resolveSessionFolder honors .session_title override and falls back to _general without workspace", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ats-title-"));
   try {
     fs.writeFileSync(path.join(tmp, ".session_title"), "Custom Release Audit\n");
@@ -111,14 +155,16 @@ test("resolveSessionFolder honors .session_title file override on first run", ()
         explicitTitle: "",
         explicitDatetime: "2026-12-29T14:00:00Z",
         fallbackPrompt: "ignored fallback",
-        cwd: tmp,
+        cwd: "",
+        workspacePaths: [],
       },
       config
     );
 
+    assert.equal(info.project, "_general");
     assert.equal(
       info.folderName,
-      "2026-12-29T14-00-00Z-codex-custom-release-audit"
+      "_general/2026-12-29T14-00-00Z-codex-custom-release-audit"
     );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

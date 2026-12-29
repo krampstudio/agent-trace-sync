@@ -285,8 +285,9 @@ export function normalizeHookInput({ payload = {}, cli = {} } = {}) {
     }
   }
 
-  // Optional title override sources
+  // Optional title & project override sources
   const explicitTitle = cli.title || payload.title || payload.sessionTitle || "";
+  const explicitProject = cli.project || payload.project || "";
   const fallbackPrompt =
     payload.lastUserInput ||
     (Array.isArray(payload["input-messages"])
@@ -305,6 +306,7 @@ export function normalizeHookInput({ payload = {}, cli = {} } = {}) {
     screenshotDirs: [...new Set(screenshotDirs.filter(Boolean))],
     cwd,
     workspacePaths,
+    explicitProject,
     explicitTitle,
     explicitDatetime: cli.datetime || payload.startedAt || "",
     fallbackPrompt,

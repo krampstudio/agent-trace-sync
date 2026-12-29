@@ -60,7 +60,8 @@ test("stageSession separates traces/, artifacts/, screenshots/, and excludes scr
         workspacePaths: [tmp],
       },
       sessionInfo: {
-        folderName: "2026-12-29T09-18-01Z-antigravity-demo",
+        project: "moon-landing",
+        folderName: "moon-landing/2026-12-29T09-18-01Z-antigravity-demo",
         startedAt: "2026-12-29T09:18:01Z",
         title: "demo",
         model: "gemini-4-neon-high",

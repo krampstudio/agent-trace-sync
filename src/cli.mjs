@@ -259,7 +259,7 @@ function printHelp() {
 Usage:
   agent-trace-sync init --bucket <namespace>/<bucket> [--create]
   agent-trace-sync hook --agent <antigravity|claude-code|claude-desktop|codex|pi|auto> [--sync] [--dry-run]
-  agent-trace-sync sync --agent <name> --transcript <path> [--artifacts-dir <dir>] [--screenshots-dir <dir>] [--title <text>] [--dry-run]
+  agent-trace-sync sync --agent <name> --transcript <path> [--artifacts-dir <dir>] [--screenshots-dir <dir>] [--project <name>] [--title <text>] [--dry-run]
   agent-trace-sync status
 
 Options:
@@ -317,6 +317,7 @@ function main() {
     transcript: args.transcript,
     artifactsDir: args["artifacts-dir"],
     screenshotsDir: args["screenshots-dir"],
+    project: args.project,
     title: args.title,
     datetime: args.datetime,
     cwd: args.cwd,

@@ -6,15 +6,18 @@ Works with **Antigravity**, **Claude Code**, **Claude Desktop**, **Codex**, and 
 
 ## Bucket Layout
 
-Every session gets one stable folder named `${datetime}-${agent}-${session-title}`:
+Every session is grouped by project (resolved to the git repo root, or `_general` when there is no project) and named `${project}/${datetime}-${agent}-${session-title}`:
 
 ```text
 hf://buckets/<user>/<bucket>/
-└── 2026-12-29T09-18-01Z-antigravity-sync-traces-to-hf-bucket/
-    ├── session.json       # agent, model, title, timestamps, cwd
-    ├── traces/            # HF Trace Viewer–ready .jsonl
-    ├── artifacts/         # .md plans/reports, PDFs, HTML, JSON, diffs
-    └── screenshots/       # .png, .jpg, .webp, .gif, .mp4 captures
+├── moon-landing/
+│   └── 2026-12-29T09-18-01Z-claude-code-fix-svelte-mount/
+│       ├── session.json       # project, agent, model, title, timestamps, cwd
+│       ├── traces/            # HF Trace Viewer–ready .jsonl
+│       ├── artifacts/         # .md plans/reports, PDFs, HTML, JSON, diffs
+│       └── screenshots/       # .png, .jpg, .webp, .gif, .mp4 captures
+└── _general/
+    └── 2026-12-29T10-18-01Z-antigravity-sync-traces-to-hf-bucket/
 ```
 
 > **HF Trace Viewer compatibility:** Claude Code, Claude Desktop, Codex, and Pi `.jsonl` traces are natively recognized by the Hub. Antigravity traces are automatically converted to Hugging Face's **STS-Format** (`traces/trace.jsonl`) so they open in the Trace Viewer too.
@@ -92,6 +95,7 @@ npm test
 | :--- | :--- | :--- |
 | `bucket` | — | Private HF bucket (`hf://buckets/<user>/<bucket>`) |
 | `hfBin` | `"hf"` | Path to `hf` CLI (auto-searches Homebrew & `~/.local/bin`) |
+| `defaultProject` | `"_general"` | Top-level folder when a session has no workspace/project |
 | `convertToSts` | `true` | Convert Antigravity traces to HF STS-Format (`traces/trace.jsonl`) |
 | `keepRawTranscript` | `false` | Also keep raw `transcript*.jsonl` alongside `trace.jsonl` |
 | `deleteRemote` | `false` | Pass `--delete` to `hf buckets sync` |

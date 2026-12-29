@@ -2,6 +2,7 @@
   "bucket": "hf://buckets/kramp/agent-traces-2027",
   "private": true,
   "hfBin": "hf",
+  "defaultProject": "_general",
   "convertToSts": true,
   "keepRawTranscript": false,
   "includeFullTranscript": true,

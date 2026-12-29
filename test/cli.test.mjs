@@ -31,12 +31,15 @@ test("CLI hook dry-run works end-to-end for Antigravity Stop hook", () => {
     fs.writeFileSync(path.join(brainDir, "notes.md"), "# Notes\n");
     fs.writeFileSync(path.join(brainDir, "ui.png"), "PNG");
 
+    const repoDir = path.join(tmp, "moon-landing");
+    fs.mkdirSync(path.join(repoDir, ".git"), { recursive: true });
+
     const payload = {
       conversationId: "agy-conv-1",
       transcriptPath: transcript,
       artifactDirectoryPath: brainDir,
-      workspacePaths: [tmp],
-      cwd: tmp,
+      workspacePaths: [repoDir],
+      cwd: repoDir,
       hookEventName: "Stop",
     };
 
@@ -65,11 +68,11 @@ test("CLI hook dry-run works end-to-end for Antigravity Stop hook", () => {
     assert.deepEqual(out.hookResponse, { decision: "allow" });
     assert.equal(
       out.result.folderName,
-      "2026-12-29T09-18-01Z-antigravity-build-multi-agent-trace-sync"
+      "moon-landing/2026-12-29T09-18-01Z-antigravity-build-multi-agent-trace-sync"
     );
     assert.equal(
       out.result.destUri,
-      "hf://buckets/krampstudio/agent-traces/2026-12-29T09-18-01Z-antigravity-build-multi-agent-trace-sync"
+      "hf://buckets/krampstudio/agent-traces/moon-landing/2026-12-29T09-18-01Z-antigravity-build-multi-agent-trace-sync"
     );
     assert.deepEqual(out.result.staged.counts, {
       traces: 1,
@@ -99,7 +102,7 @@ test("CLI hook dry-run supports Codex notify JSON positional argument", () => {
       type: "agent-turn-complete",
       "thread-id": "thr-42",
       transcript_path: transcript,
-      cwd: tmp,
+      cwd: "",
     });
 
     const res = spawnSync(
@@ -125,7 +128,7 @@ test("CLI hook dry-run supports Codex notify JSON positional argument", () => {
     assert.deepEqual(out.hookResponse, {});
     assert.equal(
       out.result.folderName,
-      "2026-12-29T15-30-00Z-codex-add-retry-logic-to-client"
+      "_general/2026-12-29T15-30-00Z-codex-add-retry-logic-to-client"
     );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

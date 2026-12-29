@@ -1,15 +1,17 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { inspectTranscriptJsonl } from "./adapters.mjs";
 
 export function slugify(text, maxLen = 50) {
   if (!text) return "";
-  const firstLine = String(text)
-    .replace(/<\/?USER_REQUEST>/gi, "")
-    .trim()
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find(Boolean) || "";
+  const firstLine =
+    String(text)
+      .replace(/<\/?USER_REQUEST>/gi, "")
+      .trim()
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find(Boolean) || "";
 
   const slug = firstLine
     .toLowerCase()
@@ -20,6 +22,118 @@ export function slugify(text, maxLen = 50) {
 
   if (slug.length <= maxLen) return slug;
   return slug.slice(0, maxLen).replace(/-+$/g, "");
+}
+
+/**
+ * Slugify a project name while preserving a single leading underscore
+ * (e.g. `_general` stays `_general`, `Moon Landing` -> `moon-landing`).
+ */
+export function slugifyProject(text, maxLen = 50) {
+  if (!text) return "";
+  const trimmed = String(text).trim();
+  const hasLeadingUnderscore = trimmed.startsWith("_");
+  const core = slugify(hasLeadingUnderscore ? trimmed.slice(1) : trimmed, maxLen);
+  if (!core) return "";
+  return hasLeadingUnderscore ? `_${core}` : core;
+}
+
+/**
+ * Walk upward from `startDir` looking for a `.git` directory or worktree file.
+ * Returns the git repo root path, or null if not inside a git repo.
+ */
+export function findGitRoot(startDir) {
+  if (!startDir) return null;
+  let current = path.resolve(startDir);
+  if (fs.existsSync(current)) {
+    try {
+      if (fs.statSync(current).isFile()) {
+        current = path.dirname(current);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const home = path.resolve(os.homedir());
+  while (true) {
+    if (current === home) return null;
+    if (fs.existsSync(path.join(current, ".git"))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
+function isGenericNonProjectDir(dirPath) {
+  const resolved = path.resolve(dirPath);
+  const home = path.resolve(os.homedir());
+  const tmpDir = path.resolve(os.tmpdir());
+
+  const genericExact = new Set([
+    path.parse(resolved).root,
+    home,
+    tmpDir,
+    "/tmp",
+    "/private/tmp",
+    "/var/tmp",
+    path.join(home, "Desktop"),
+    path.join(home, "Downloads"),
+    path.join(home, "Documents"),
+    path.join(home, ".gemini", "antigravity", "scratch"),
+  ]);
+  if (genericExact.has(resolved)) return true;
+
+  const normalized = resolved.replace(/\\/g, "/");
+  if (
+    normalized.includes("/Library/Application Support/") ||
+    normalized.includes("/AppData/Roaming/") ||
+    normalized.includes("/.gemini/antigravity/brain/") ||
+    normalized.includes("/.claude/projects/")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Resolve top-level `${project}` folder name:
+ * 1. Explicit `--project` / payload override
+ * 2. Git repository root basename (walking up from workspacePaths / cwd)
+ * 3. Direct workspace/cwd basename (unless it's a generic non-project directory)
+ * 4. Configured `defaultProject` fallback (default: `_general`)
+ */
+export function resolveProjectName(descriptor, config) {
+  const fallback = slugifyProject(config.defaultProject || "_general") || "_general";
+
+  if (descriptor.explicitProject) {
+    return slugifyProject(descriptor.explicitProject) || fallback;
+  }
+
+  const candidates = [
+    ...(Array.isArray(descriptor.workspacePaths) ? descriptor.workspacePaths : []),
+    descriptor.cwd,
+  ].filter(Boolean);
+
+  for (const rawDir of candidates) {
+    const resolved = path.resolve(rawDir);
+    const gitRoot = findGitRoot(resolved);
+    if (gitRoot) {
+      const name = slugifyProject(path.basename(gitRoot));
+      if (name) return name;
+    }
+  }
+
+  for (const rawDir of candidates) {
+    const resolved = path.resolve(rawDir);
+    if (isGenericNonProjectDir(resolved)) continue;
+    const name = slugifyProject(path.basename(resolved));
+    if (name) return name;
+  }
+
+  return fallback;
 }
 
 /**
@@ -74,8 +188,8 @@ function findSessionTitleOverride(descriptor) {
 }
 
 /**
- * Resolve (and pin on first sight) the session folder name:
- * `${datetime}-${agent}-${session-title}`
+ * Resolve (and pin on first sight) the bucket relative folder path:
+ * `${project}/${datetime}-${agent}-${session-title}`
  */
 export function resolveSessionFolder(descriptor, config) {
   const sessionKey = `${descriptor.agent}:${descriptor.sessionId}`;
@@ -96,6 +210,7 @@ export function resolveSessionFolder(descriptor, config) {
     writeSessionsIndex(config.stateDir, index);
     return {
       sessionKey,
+      project: existing.project || existing.folderName.split("/")[0],
       folderName: existing.folderName,
       startedAt: existing.startedAt,
       title: existing.title,
@@ -106,7 +221,11 @@ export function resolveSessionFolder(descriptor, config) {
 
   // Determine session start datetime
   let startedAt = descriptor.explicitDatetime || traceMeta.startedAt;
-  if (!startedAt && descriptor.transcriptPath && fs.existsSync(descriptor.transcriptPath)) {
+  if (
+    !startedAt &&
+    descriptor.transcriptPath &&
+    fs.existsSync(descriptor.transcriptPath)
+  ) {
     const st = fs.statSync(descriptor.transcriptPath);
     startedAt = (st.birthtimeMs > 0 ? st.birthtime : st.mtime).toISOString();
   }
@@ -114,6 +233,7 @@ export function resolveSessionFolder(descriptor, config) {
     startedAt = new Date().toISOString();
   }
 
+  const projectPart = resolveProjectName(descriptor, config);
   const dtPart = formatSafeDatetime(startedAt);
   const agentPart = slugify(descriptor.agent, 24) || "agent";
 
@@ -128,10 +248,12 @@ export function resolveSessionFolder(descriptor, config) {
     slugify(descriptor.sessionId, 16) ||
     "session";
 
-  const folderName = `${dtPart}-${agentPart}-${titlePart}`;
+  const sessionFolder = `${dtPart}-${agentPart}-${titlePart}`;
+  const folderName = `${projectPart}/${sessionFolder}`;
   const model = traceMeta.model || descriptor.modelHint || null;
 
   index[sessionKey] = {
+    project: projectPart,
     folderName,
     agent: descriptor.agent,
     sessionId: descriptor.sessionId,
@@ -146,6 +268,7 @@ export function resolveSessionFolder(descriptor, config) {
 
   return {
     sessionKey,
+    project: projectPart,
     folderName,
     startedAt,
     title: titlePart,

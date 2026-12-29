@@ -8,6 +8,7 @@ export const DEFAULT_CONFIG = {
   bucket: "",
   private: true,
   hfBin: "hf",
+  defaultProject: "_general",
   convertToSts: true,
   keepRawTranscript: false,
   includeFullTranscript: true,
