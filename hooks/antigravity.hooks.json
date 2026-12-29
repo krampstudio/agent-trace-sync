@@ -1,0 +1,11 @@
+{
+  "hf-trace-sync": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node /path/to/agent-trace-sync/src/cli.mjs hook --agent antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

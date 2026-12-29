@@ -1,0 +1,27 @@
+{
+  "name": "agent-trace-sync",
+  "version": "0.1.0",
+  "description": "Generic hook-triggered sync of AI coding agent traces, artifacts, and screenshots to a private Hugging Face bucket",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "agent-trace-sync": "./src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "huggingface",
+    "buckets",
+    "traces",
+    "antigravity",
+    "claude-code",
+    "claude-desktop",
+    "codex",
+    "pi",
+    "hooks"
+  ]
+}

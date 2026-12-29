@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /path/to/agent-trace-sync/src/cli.mjs hook --agent claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node /path/to/agent-trace-sync/src/cli.mjs hook --agent claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

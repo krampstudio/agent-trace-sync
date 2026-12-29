@@ -1,0 +1,9 @@
+# Option 1: Codex lifecycle hook (~/.codex/config.toml or .agents/hooks.json)
+# Option 2: Global notify command array in ~/.codex/config.toml:
+notify = [
+  "node",
+  "/path/to/agent-trace-sync/src/cli.mjs",
+  "hook",
+  "--agent",
+  "codex"
+]
