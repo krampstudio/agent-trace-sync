@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildHookResponse, normalizeHookInput } from "./adapters.mjs";
 import { loadConfig, normalizeBucketUri, saveConfig } from "./config.mjs";
+import { exportSessionIfNeeded } from "./exporters.mjs";
 import { createPrivateBucket, syncDirectoryToBucket } from "./hf.mjs";
 import { acquireSessionLock } from "./lock.mjs";
 import { readSessionsIndex, resolveSessionFolder } from "./naming.mjs";
@@ -101,9 +102,12 @@ export function runSyncJob({ payload = {}, cli = {}, dryRun = false }) {
     },
   });
 
-  const descriptor = normalizeHookInput({ payload, cli });
+  let descriptor = normalizeHookInput({ payload, cli });
   if (!descriptor.sessionId) {
     return { skipped: true, reason: "missing sessionId" };
+  }
+  if (!dryRun) {
+    descriptor = exportSessionIfNeeded(descriptor, config);
   }
   if (
     !descriptor.transcriptPath &&
@@ -258,7 +262,7 @@ function printHelp() {
 
 Usage:
   agent-trace-sync init --bucket <namespace>/<bucket> [--create]
-  agent-trace-sync hook --agent <antigravity|claude-code|claude-desktop|codex|pi|auto> [--sync] [--dry-run]
+  agent-trace-sync hook --agent <pi|open-code|hermes|claude-code|claude-desktop|antigravity|codex|auto> [--sync] [--dry-run]
   agent-trace-sync sync --agent <name> --transcript <path> [--artifacts-dir <dir>] [--screenshots-dir <dir>] [--project <name>] [--title <text>] [--dry-run]
   agent-trace-sync status
 

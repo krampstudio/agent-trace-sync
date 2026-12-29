@@ -17,11 +17,13 @@
     "huggingface",
     "buckets",
     "traces",
+    "pi",
+    "opencode",
+    "hermes",
     "antigravity",
     "claude-code",
     "claude-desktop",
     "codex",
-    "pi",
     "hooks"
   ]
 }

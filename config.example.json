@@ -1,5 +1,5 @@
 {
-  "bucket": "hf://buckets/kramp/agent-traces-2027",
+  "bucket": "hf://buckets/<user>/agent-traces",
   "private": true,
   "hfBin": "hf",
   "defaultProject": "_general",

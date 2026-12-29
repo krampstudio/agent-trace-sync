@@ -150,6 +150,71 @@ test("normalizeHookInput distinguishes claude-desktop from claude-code", () => {
   assert.equal(code.agent, "claude-code");
 });
 
+test("inspectTranscriptJsonl parses OpenCode JSON exports and normalizes opencode alias", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ats-oc-"));
+  const filePath = path.join(dir, "ses_123.json");
+  fs.writeFileSync(
+    filePath,
+    JSON.stringify({
+      info: {
+        id: "ses_123",
+        title: "Add caching layer",
+        time: { created: 1798535881000 },
+      },
+      messages: [
+        {
+          info: { role: "user", time: { created: 1798535881000 } },
+          parts: [{ type: "text", text: "Add Redis caching" }],
+        },
+        {
+          info: { role: "assistant", modelID: "claude-sonnet-4-5" },
+          parts: [{ type: "text", text: "Working on it." }],
+        },
+      ],
+    }),
+    "utf8"
+  );
+
+  try {
+    const meta = inspectTranscriptJsonl(filePath, "open-code");
+    assert.equal(meta.firstUserPrompt, "Add caching layer");
+    assert.equal(meta.model, "claude-sonnet-4-5");
+    assert.ok(meta.startedAt);
+
+    const normalized = normalizeHookInput({
+      cli: { agent: "opencode" },
+      payload: { sessionID: "ses_123", cwd: "/tmp/proj" },
+    });
+    assert.equal(normalized.agent, "open-code");
+    assert.equal(normalized.sessionId, "ses_123");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("inspectTranscriptJsonl parses Hermes raw and trace JSONL exports", () => {
+  const { dir, filePath } = makeTempFile("hermes-session.jsonl", [
+    {
+      session_id: "20261229_100000_abcd",
+      created_at: "2026-12-29T10:00:00Z",
+      model: "nous/hermes-4",
+      messages: [
+        { role: "system", content: "You are Hermes." },
+        { role: "user", content: "Summarize recent benchmark results" },
+      ],
+    },
+  ]);
+
+  try {
+    const meta = inspectTranscriptJsonl(filePath, "hermes");
+    assert.equal(meta.startedAt, "2026-12-29T10:00:00Z");
+    assert.equal(meta.firstUserPrompt, "Summarize recent benchmark results");
+    assert.equal(meta.model, "nous/hermes-4");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("buildHookResponse matches agent stdout contracts", () => {
   assert.deepEqual(buildHookResponse("antigravity", "Stop"), {
     decision: "allow",
@@ -157,4 +222,6 @@ test("buildHookResponse matches agent stdout contracts", () => {
   assert.deepEqual(buildHookResponse("claude-code", "Stop"), {});
   assert.deepEqual(buildHookResponse("codex", "SessionEnd"), {});
   assert.deepEqual(buildHookResponse("pi", "message_end"), {});
+  assert.deepEqual(buildHookResponse("open-code", "session.idle"), {});
+  assert.deepEqual(buildHookResponse("hermes", "on_session_end"), {});
 });

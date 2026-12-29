@@ -51,6 +51,55 @@ export function inspectTranscriptJsonl(transcriptPath, agent, maxLines = 200) {
     return result;
   }
 
+  // Handle single-object JSON exports (e.g. `opencode export <id>`)
+  const trimmedRaw = raw.trim();
+  if (trimmedRaw.startsWith("{") && !trimmedRaw.includes("\n{")) {
+    try {
+      const obj = JSON.parse(trimmedRaw);
+      if (obj && typeof obj === "object" && Array.isArray(obj.messages)) {
+        const info = obj.info || {};
+        const created =
+          info.time?.created || info.createdAt || info.timestamp || obj.created_at;
+        if (typeof created === "number" && created > 1_000_000_000) {
+          const ms = created < 10_000_000_000 ? created * 1000 : created;
+          result.startedAt = new Date(ms).toISOString();
+        } else if (typeof created === "string" && created.length >= 10) {
+          result.startedAt = created;
+        }
+
+        if (typeof info.title === "string" && info.title.trim()) {
+          result.firstUserPrompt = cleanPromptCandidate(info.title);
+        }
+        const topModel = info.model || obj.model;
+        if (typeof topModel === "string" && topModel.trim()) {
+          result.model = topModel.trim();
+        }
+
+        for (const entry of obj.messages) {
+          const mInfo = entry?.info || entry || {};
+          if (!result.model) {
+            const m = mInfo.modelID || mInfo.model;
+            if (typeof m === "string" && m.trim()) result.model = m.trim();
+          }
+          if (!result.firstUserPrompt && mInfo.role === "user") {
+            const parts = Array.isArray(entry?.parts) ? entry.parts : [];
+            const text =
+              parts
+                .filter((p) => p && typeof p.text === "string")
+                .map((p) => p.text)
+                .join(" ") || extractTextContent(mInfo.content);
+            const cleaned = cleanPromptCandidate(text);
+            if (cleaned) result.firstUserPrompt = cleaned;
+          }
+          if (result.firstUserPrompt && result.model) break;
+        }
+        return result;
+      }
+    } catch {
+      // fall through to JSONL parsing
+    }
+  }
+
   const lines = raw.split(/\r?\n/);
   const limit = Math.min(lines.length, maxLines);
 
@@ -130,6 +179,13 @@ export function inspectTranscriptJsonl(transcriptPath, agent, maxLines = 200) {
       ) {
         candidate = extractTextContent(rec.payload.content);
       }
+      // Hermes raw backup JSONL: { session_id, messages: [{ role: "user", content: ... }] }
+      else if (Array.isArray(rec.messages)) {
+        const firstUser = rec.messages.find((m) => m && m.role === "user");
+        if (firstUser) {
+          candidate = extractTextContent(firstUser.content);
+        }
+      }
       // Generic OpenAI/Anthropic chat JSONL: { role: "user", content: ... }
       else if (rec.role === "user") {
         candidate = extractTextContent(rec.content);
@@ -180,6 +236,7 @@ function detectClaudeVariant(transcriptPath, explicitAgent) {
 }
 
 function detectAgentAuto(payload, cliAgent) {
+  if (cliAgent === "opencode") return "open-code";
   if (cliAgent && cliAgent !== "auto" && cliAgent !== "claude") {
     return cliAgent;
   }
@@ -198,6 +255,12 @@ function detectAgentAuto(payload, cliAgent) {
   }
   if (tp.includes("/.pi/")) {
     return "pi";
+  }
+  if (tp.includes("/opencode/") || tp.includes("/.opencode/") || payload.sessionID) {
+    return "open-code";
+  }
+  if (tp.includes("/.hermes/") || tp.includes("/hermes/")) {
+    return "hermes";
   }
   if (
     cliAgent === "claude" ||
@@ -233,6 +296,7 @@ export function normalizeHookInput({ payload = {}, cli = {} } = {}) {
     payload.conversationId ||
     payload.session_id ||
     payload.sessionId ||
+    payload.sessionID ||
     payload["thread-id"] ||
     (transcriptPath
       ? path.basename(transcriptPath, path.extname(transcriptPath))

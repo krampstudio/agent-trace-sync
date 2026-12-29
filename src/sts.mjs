@@ -193,3 +193,175 @@ export function writeAntigravityStsFile({
   fs.writeFileSync(destPath, stsContent, "utf8");
   return true;
 }
+
+/**
+ * Convert an OpenCode `opencode export <id>` JSON object into Hugging Face's
+ * Session Trace Simple Format (STS-Format) so it opens directly in the Hub Trace Viewer.
+ */
+export function convertOpenCodeJsonToSts(
+  rawJson,
+  { sessionId, title, startedAt, cwd } = {}
+) {
+  const data = typeof rawJson === "string" ? JSON.parse(rawJson) : rawJson;
+  const info = data?.info || {};
+  const lines = [];
+
+  const startMs = parseTimestampMs(
+    startedAt || info.time?.created || info.createdAt || info.timestamp
+  );
+  const header = {
+    type: "session",
+    harness: "open-code",
+    id: sessionId || info.id || info.sessionID || "unknown-session",
+  };
+  const resolvedTitle = title || info.title;
+  if (resolvedTitle) header.name = resolvedTitle;
+  if (startMs !== undefined) header.timestamp = startMs;
+  const resolvedCwd = cwd || info.directory || info.cwd;
+  if (resolvedCwd) header.cwd = resolvedCwd;
+  lines.push(JSON.stringify(header));
+
+  const messages = Array.isArray(data?.messages) ? data.messages : [];
+  let callCounter = 0;
+
+  for (const entry of messages) {
+    const msgInfo = entry?.info || entry || {};
+    const role = msgInfo.role;
+    if (!role) continue;
+
+    const ts = parseTimestampMs(
+      msgInfo.time?.created || msgInfo.timestamp || msgInfo.createdAt
+    );
+    const parts = Array.isArray(entry?.parts) ? entry.parts : [];
+
+    if (role === "user" || role === "system") {
+      const textParts = parts
+        .filter((p) => p && (p.type === "text" || typeof p.text === "string"))
+        .map((p) => p.text)
+        .filter(Boolean);
+      const content =
+        textParts.length > 0
+          ? textParts.join("\n")
+          : typeof msgInfo.content === "string"
+            ? msgInfo.content
+            : "";
+
+      const msg = { role, content };
+      if (ts !== undefined) msg.timestamp = ts;
+      lines.push(JSON.stringify({ type: "message", message: msg }));
+      continue;
+    }
+
+    if (role === "assistant") {
+      const textParts = [];
+      const reasoningParts = [];
+      const toolCalls = [];
+      const toolResults = [];
+
+      for (const part of parts) {
+        if (!part || typeof part !== "object") continue;
+        if (part.type === "text" && typeof part.text === "string") {
+          textParts.push(part.text);
+        } else if (
+          (part.type === "reasoning" || part.type === "thinking") &&
+          typeof part.text === "string"
+        ) {
+          reasoningParts.push(part.text);
+        } else if (part.type === "tool" || part.type === "tool-invocation") {
+          callCounter += 1;
+          const id = part.callID || part.id || `oc_call_${callCounter}`;
+          const name = part.tool || part.toolName || part.name || "tool";
+          const input = part.state?.input ?? part.input ?? part.args ?? {};
+          toolCalls.push({
+            id,
+            function: {
+              name,
+              arguments: normalizeToolArgs(input),
+            },
+          });
+
+          const state = part.state || {};
+          if (
+            state.output !== undefined ||
+            state.error !== undefined ||
+            part.output !== undefined
+          ) {
+            let outText =
+              typeof state.output === "string"
+                ? state.output
+                : state.output !== undefined
+                  ? JSON.stringify(state.output)
+                  : typeof part.output === "string"
+                    ? part.output
+                    : "";
+            if (state.error) {
+              outText = outText
+                ? `${outText}\n[error: ${state.error}]`
+                : `[error: ${state.error}]`;
+            }
+            const toolTs = parseTimestampMs(state.time?.end || ts);
+            const toolMsg = { role: "tool", toolCallId: id, content: outText };
+            if (toolTs !== undefined) toolMsg.timestamp = toolTs;
+            toolResults.push({ type: "message", message: toolMsg });
+          }
+        }
+      }
+
+      const content =
+        textParts.length > 0
+          ? textParts.join("\n")
+          : typeof msgInfo.content === "string"
+            ? msgInfo.content
+            : "";
+
+      const assistantMsg = { role: "assistant", content };
+      if (reasoningParts.length > 0) {
+        assistantMsg.reasoningContent = reasoningParts.join("\n");
+      }
+      if (toolCalls.length > 0) {
+        assistantMsg.toolCalls = toolCalls;
+      }
+      const model = msgInfo.modelID || msgInfo.model;
+      if (model) assistantMsg.model = model;
+      if (ts !== undefined) assistantMsg.timestamp = ts;
+
+      if (
+        assistantMsg.content ||
+        assistantMsg.reasoningContent ||
+        assistantMsg.toolCalls?.length
+      ) {
+        lines.push(JSON.stringify({ type: "message", message: assistantMsg }));
+      }
+      for (const tr of toolResults) {
+        lines.push(JSON.stringify(tr));
+      }
+    }
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+export function writeOpenCodeStsFile({
+  sourcePath,
+  destPath,
+  sessionInfo,
+  descriptor,
+}) {
+  const raw = fs.readFileSync(sourcePath, "utf8");
+  const stsContent = convertOpenCodeJsonToSts(raw, {
+    sessionId: descriptor.sessionId,
+    title: sessionInfo.title,
+    startedAt: sessionInfo.startedAt,
+    cwd: descriptor.cwd,
+  });
+
+  const existing = fs.existsSync(destPath)
+    ? fs.readFileSync(destPath, "utf8")
+    : null;
+  if (existing === stsContent) {
+    return false;
+  }
+
+  fs.writeFileSync(destPath, stsContent, "utf8");
+  return true;
+}

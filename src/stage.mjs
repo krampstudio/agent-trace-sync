@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeAntigravityStsFile } from "./sts.mjs";
+import { writeAntigravityStsFile, writeOpenCodeStsFile } from "./sts.mjs";
 
 function matchesSimpleGlob(filename, pattern) {
   const escaped = pattern
@@ -131,6 +131,12 @@ export function stageSession({ descriptor, sessionInfo, config }) {
   // 1. Primary & extra trace files -> traces/
   const shouldConvertAntigravity =
     descriptor.agent === "antigravity" && config.convertToSts !== false;
+  const shouldConvertOpenCode =
+    descriptor.agent === "open-code" &&
+    config.convertToSts !== false &&
+    Boolean(descriptor.transcriptPath) &&
+    path.extname(descriptor.transcriptPath).toLowerCase() === ".json" &&
+    fs.existsSync(descriptor.transcriptPath);
 
   if (shouldConvertAntigravity) {
     const fullCandidate = config.includeFullTranscript
@@ -156,9 +162,21 @@ export function stageSession({ descriptor, sessionInfo, config }) {
       generatedFiles.add(stsDest);
       counts.traces += 1;
     }
+  } else if (shouldConvertOpenCode) {
+    const stsDest = path.join(stagingDir, "traces", "trace.jsonl");
+    fs.mkdirSync(path.dirname(stsDest), { recursive: true });
+    writeOpenCodeStsFile({
+      sourcePath: descriptor.transcriptPath,
+      destPath: stsDest,
+      sessionInfo,
+      descriptor,
+    });
+    generatedFiles.add(stsDest);
+    counts.traces += 1;
   }
 
-  const copyRawTraces = !shouldConvertAntigravity || config.keepRawTranscript;
+  const convertedToSts = shouldConvertAntigravity || shouldConvertOpenCode;
+  const copyRawTraces = !convertedToSts || config.keepRawTranscript;
 
   if (
     copyRawTraces &&

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { convertAntigravityJsonlToSts } from "../src/sts.mjs";
+import {
+  convertAntigravityJsonlToSts,
+  convertOpenCodeJsonToSts,
+} from "../src/sts.mjs";
 
 test("convertAntigravityJsonlToSts produces valid HF STS-Format with linked tool calls", () => {
   const input = [
@@ -115,4 +118,68 @@ test("convertAntigravityJsonlToSts produces valid HF STS-Format with linked tool
   // Line 7: Final assistant reply
   assert.equal(records[6].message.role, "assistant");
   assert.equal(records[6].message.content, "Done reading the README.");
+});
+
+test("convertOpenCodeJsonToSts converts OpenCode export JSON to HF STS-Format", () => {
+  const ocExport = {
+    info: {
+      id: "ses_abc",
+      title: "Fix flaky test",
+      directory: "/Users/alice/dev/moon-landing",
+      time: { created: 1798535881000 },
+    },
+    messages: [
+      {
+        info: { role: "user", time: { created: 1798535881000 } },
+        parts: [{ type: "text", text: "Please fix the flaky auth test" }],
+      },
+      {
+        info: {
+          role: "assistant",
+          modelID: "claude-sonnet-4-5",
+          time: { created: 1798535882000 },
+        },
+        parts: [
+          { type: "reasoning", text: "Let's inspect auth.test.ts" },
+          {
+            type: "tool",
+            callID: "call_1",
+            tool: "read",
+            state: {
+              input: { filePath: "auth.test.ts" },
+              output: "test('auth', ...)",
+              time: { end: 1798535883000 },
+            },
+          },
+          { type: "text", text: "I found the race condition." },
+        ],
+      },
+    ],
+  };
+
+  const out = convertOpenCodeJsonToSts(ocExport);
+  const records = out
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
+
+  assert.equal(records.length, 4);
+  assert.equal(records[0].type, "session");
+  assert.equal(records[0].harness, "open-code");
+  assert.equal(records[0].id, "ses_abc");
+  assert.equal(records[0].name, "Fix flaky test");
+
+  assert.equal(records[1].message.role, "user");
+  assert.equal(records[1].message.content, "Please fix the flaky auth test");
+
+  assert.equal(records[2].message.role, "assistant");
+  assert.equal(records[2].message.reasoningContent, "Let's inspect auth.test.ts");
+  assert.equal(records[2].message.content, "I found the race condition.");
+  assert.equal(records[2].message.model, "claude-sonnet-4-5");
+  assert.equal(records[2].message.toolCalls[0].id, "call_1");
+  assert.equal(records[2].message.toolCalls[0].function.name, "read");
+
+  assert.equal(records[3].message.role, "tool");
+  assert.equal(records[3].message.toolCallId, "call_1");
+  assert.equal(records[3].message.content, "test('auth', ...)");
 });
